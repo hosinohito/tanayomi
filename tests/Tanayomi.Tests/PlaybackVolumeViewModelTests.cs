@@ -38,6 +38,14 @@ internal static class PlaybackVolumeViewModelTests
             var label = view.FindControl<TextBlock>("PlaybackVolumeLabel")!;
             check(slider.Minimum == 0 && slider.Maximum == 400 && slider.IsSnapToTickEnabled && slider.Value == 100 && label.Text == "100%",
                 "common volume UI starts at unchanged 100 percent with bounded integer steps at mobile width");
+            if (OperatingSystem.IsWindows())
+            {
+                var speed = view.FindControl<Slider>("PlaybackSpeedSlider")!;
+                speed.Value = 145;
+                Dispatcher.UIThread.RunJobs();
+                check(volume.SpeedPercent == 145 && model.SpeedLabel == "145%" && volume.Percent == 100,
+                    "speed slider updates playback without changing gain");
+            }
             slider.Value = 0; Dispatcher.UIThread.RunJobs();
             check(model.VolumePercent == 0 && volume.Percent == 0 && label.Text == "0%（消音）",
                 "volume slider updates shared state and labels zero as mute");
@@ -61,6 +69,25 @@ internal static class PlaybackVolumeViewModelTests
         }
 
         var store = new PlaybackVolumeStore(Path.Combine(fixture.DirectoryPath, "data"));
+        if (OperatingSystem.IsWindows())
+        {
+            model = new MainViewModel(new SilentSpeech(), voices, playbackVolumeStore: store);
+            try
+            {
+                PumpUntil(() => model.PlaybackVolumePersistence.IsCompleted);
+                model.SpeedPercent = 135;
+                model.VolumePercent = 70;
+                PumpUntil(() => model.PlaybackVolumePersistence.IsCompleted);
+            }
+            finally { Dispose(model); }
+            model = new MainViewModel(new SilentSpeech(), voices, playbackVolumeStore: store);
+            try
+            {
+                PumpUntil(() => model.PlaybackVolumePersistence.IsCompleted && model.SpeedPercent == 135 && model.VolumePercent == 70);
+                check(model.SpeedPercent == 135, "speed and volume persist independently across restart");
+            }
+            finally { Dispose(model); }
+        }
         Task.Run(() => store.SaveAsync(400)).GetAwaiter().GetResult();
         model = new MainViewModel(new SilentSpeech(), voices);
         try

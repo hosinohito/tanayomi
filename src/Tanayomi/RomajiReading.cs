@@ -9,7 +9,12 @@ public static class RomajiReading
     public const int MaximumInputScalars = 16_384;
     private static readonly Dictionary<string, string> Syllables = CreateSyllables();
 
-    public static string Convert(string text)
+    public static string Convert(string text) => ConvertCore(text, false);
+
+    /// <summary>Names may contain digits, underscores and capitalized romaji.</summary>
+    public static string ConvertName(string text) => ConvertCore(text, true);
+
+    private static string ConvertCore(string text, bool isName)
     {
         ArgumentNullException.ThrowIfNull(text);
         var scalars = 0;
@@ -39,7 +44,8 @@ public static class RomajiReading
                     else break;
                 }
                 var token = text.AsSpan(start, position - start);
-                result.Append(TryRead(token, out var reading) ? reading : token.ToString());
+                if (isName) result.Append(ReadName(token));
+                else result.Append(TryRead(token, out var reading) ? reading : token.ToString());
             }
             else
             {
@@ -52,7 +58,24 @@ public static class RomajiReading
         return result.ToString();
     }
 
-    private static bool TryRead(ReadOnlySpan<char> token, out string reading)
+    private static string ReadName(ReadOnlySpan<char> token)
+    {
+        var result = new StringBuilder(token.Length);
+        for (var position = 0; position < token.Length;)
+        {
+            var start = position;
+            if (char.IsAsciiLetter(token[position]))
+            {
+                while (position < token.Length && (char.IsAsciiLetter(token[position]) || token[position] == '\'')) position++;
+                var part = token[start..position];
+                result.Append(TryRead(part, out var reading, preserveCapitalization: false) ? reading : part.ToString());
+            }
+            else result.Append(token[position++]);
+        }
+        return result.ToString();
+    }
+
+    private static bool TryRead(ReadOnlySpan<char> token, out string reading, bool preserveCapitalization = true)
     {
         reading = "";
         var letters = 0;
@@ -64,9 +87,9 @@ public static class RomajiReading
             letters++;
             if (c is >= 'a' and <= 'z') allUpper = false;
         }
-        if (letters < 2 || allUpper) return false;
+        if (letters < 2 || preserveCapitalization && allUpper) return false;
         // Short lowercase romaji (e.g. ra, shi) is valid; keep short mixed-case abbreviations.
-        if (letters < 4)
+        if (preserveCapitalization && letters < 4)
             foreach (var c in token)
                 if (c is >= 'A' and <= 'Z') return false;
         var lower = token.ToString().ToLowerInvariant();

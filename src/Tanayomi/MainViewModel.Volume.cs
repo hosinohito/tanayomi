@@ -10,6 +10,31 @@ public sealed partial class MainViewModel
     private bool volumeSaveRunning, volumeEdited, volumeSettingsReady;
     private string volumeSettingsStatus = "";
 
+    private PlaybackVolumeStore? speedStore;
+    private int pendingSpeed = -1;
+    private bool speedEdited;
+    public bool ShowPlaybackSpeed => OperatingSystem.IsWindows();
+    public int SpeedPercent
+    {
+        get => playbackVolume.SpeedPercent;
+        set
+        {
+            if (disposed || value == playbackVolume.SpeedPercent) return;
+            playbackVolume.SpeedPercent = value;
+            speedEdited = true;
+            Changed(); Changed(nameof(SpeedLabel));
+            lock (volumeSaveGate)
+            {
+                if (speedStore is null || savePlaybackVolume is not { } save) return;
+                pendingSpeed = value;
+                if (volumeSaveRunning) return;
+                volumeSaveRunning = true;
+                volumeSaving = Task.Run(() => SavePlaybackVolumeLoopAsync(save));
+            }
+        }
+    }
+    public string SpeedLabel => $"{SpeedPercent}%";
+
     public int VolumePercent
     {
         get => playbackVolume.Percent;
@@ -38,9 +63,35 @@ public sealed partial class MainViewModel
         get { lock (volumeSaveGate) return Task.WhenAll(volumeLoading, volumeSaving); }
     }
 
-    private void InitializePlaybackVolume(PlaybackVolume volume, PlaybackVolumeStore? store) =>
+    private void InitializePlaybackVolume(PlaybackVolume volume, PlaybackVolumeStore? store)
+    {
+        speedStore = ShowPlaybackSpeed ? store?.SpeedStore() : null;
         InitializePlaybackVolume(volume, store is null ? null : ct => store.LoadAsync(ct),
             store is null ? null : (value, ct) => store.SaveAsync(value, ct));
+        if (speedStore is not null)
+            volumeLoading = Task.WhenAll(volumeLoading, LoadSpeedAsync(speedStore, volumeGeneration));
+    }
+
+    private async Task LoadSpeedAsync(PlaybackVolumeStore store, int generation)
+    {
+        try
+        {
+            var speed = await store.LoadAsync(lifetime.Token).ConfigureAwait(false);
+            if (speed is < 50 or > 200) throw new InvalidDataException();
+            OnUi(() =>
+            {
+                if (generation != volumeGeneration || speedEdited || disposed) return;
+                playbackVolume.SpeedPercent = speed;
+                Changed(nameof(SpeedPercent)); Changed(nameof(SpeedLabel));
+            }, lifetime.Token);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Record(DiagnosticCode.PlaybackVolumeReadFailed, DiagnosticOperation.PlaybackVolumeSettings, DiagnosticRecovery.WithoutStorage, error);
+            OnUi(() => VolumeSettingsStatus = "速度設定を復元できません。現在の速度で続けます。", lifetime.Token);
+        }
+    }
 
     // Injection also makes delayed restore/write behavior testable without audio
     // or filesystem timing assumptions. Production uses the store overload.
@@ -87,14 +138,18 @@ public sealed partial class MainViewModel
         while (true)
         {
             int value;
+            bool savingSpeed;
             lock (volumeSaveGate)
             {
-                if (pendingVolume < 0) { volumeSaveRunning = false; return; }
-                value = pendingVolume; pendingVolume = -1;
+                if (pendingVolume < 0 && pendingSpeed < 0) { volumeSaveRunning = false; return; }
+                savingSpeed = pendingSpeed >= 0;
+                if (savingSpeed) { value = pendingSpeed; pendingSpeed = -1; }
+                else { value = pendingVolume; pendingVolume = -1; }
             }
             try
             {
-                await save(value, lifetime.Token).ConfigureAwait(false);
+                if (savingSpeed) await speedStore!.SaveAsync(value, lifetime.Token).ConfigureAwait(false);
+                else await save(value, lifetime.Token).ConfigureAwait(false);
                 OnUi(() => VolumeSettingsStatus = "", lifetime.Token);
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
@@ -105,7 +160,7 @@ public sealed partial class MainViewModel
             catch (Exception error)
             {
                 Record(DiagnosticCode.PlaybackVolumeWriteFailed, DiagnosticOperation.PlaybackVolumeSettings, DiagnosticRecovery.WithoutStorage, error);
-                OnUi(() => VolumeSettingsStatus = "音量を保存できません。今回の起動中は設定した音量を使います。", lifetime.Token);
+                OnUi(() => VolumeSettingsStatus = "音量または速度を保存できません。今回の起動中は設定した値を使います。", lifetime.Token);
             }
         }
     }

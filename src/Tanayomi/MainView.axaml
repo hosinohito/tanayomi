@@ -47,7 +47,12 @@
             <Slider x:Name="PlaybackVolumeSlider" Grid.Column="1" Minimum="0" Maximum="400" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding VolumePercent, Mode=TwoWay}" VerticalAlignment="Center" />
             <TextBlock x:Name="PlaybackVolumeLabel" Grid.Column="2" Text="{Binding VolumeLabel}" VerticalAlignment="Center" />
           </Grid>
-          <TextBlock Text="音量は次に読み始める発言から適用します。100%を超えると音割れする場合があります。" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding ShowPlaybackSpeed}">
+            <TextBlock Text="速度" VerticalAlignment="Center" />
+            <Slider x:Name="PlaybackSpeedSlider" Grid.Column="1" Minimum="50" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding SpeedPercent, Mode=TwoWay}" />
+            <TextBlock Grid.Column="2" Text="{Binding SpeedLabel}" VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock Text="変更は次の発言から適用します。音量が100%を超えると音割れする場合があります。" Classes="muted" FontSize="12" TextWrapping="Wrap" />
           <ToggleButton x:Name="RandomVoiceToggle" Content="発言ごとに音声をランダム選択" IsChecked="{Binding RandomVoiceEnabled, Mode=TwoWay}" HorizontalAlignment="Left" />
           <SelectableTextBlock Text="{Binding RandomVoiceDetails}" IsVisible="{Binding RandomVoiceEnabled}" TextWrapping="Wrap" FontSize="12" />
           <TextBlock Text="{Binding VolumeSettingsStatus}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
@@ -156,7 +161,7 @@
                 <TextBox Text="{Binding BodyLimitText}" PlaceholderText="1～180（空欄は既定）" />
                 <CheckBox Content="名前のローマ字をかなに変換" IsChecked="{Binding RomajiNames}" />
                 <CheckBox Content="本文のローマ字をかなに変換" IsChecked="{Binding RomajiBody}" />
-                <TextBlock Text="登録した読み方を優先します。英単語もローマ字として読まれる場合があります。" TextWrapping="Wrap" Classes="muted" FontSize="12" />
+                <TextBlock Text="「保存して適用」で反映します。登録した読み方を優先します。英単語もローマ字として読まれる場合があります。" TextWrapping="Wrap" Classes="muted" FontSize="12" />
                 <CheckBox Content="本文のURLを省略" IsChecked="{Binding OmitUrls}" />
                 <CheckBox IsChecked="{Binding SuppressRepeatedMessages}">
                   <TextBlock Text="同じ人の同じ発言を5秒間省略" TextWrapping="Wrap" />

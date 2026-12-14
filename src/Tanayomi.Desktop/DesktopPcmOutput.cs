@@ -8,7 +8,7 @@ namespace Tanayomi.Desktop;
 /// <summary>Native audio runs outside the UI process, so cancellation can terminate a hung driver.</summary>
 public sealed class DesktopPcmOutput : IPcmOutput
 {
-    private const int MaxSeconds = 60;
+    private const int MaxSeconds = 120;
     private readonly SemaphoreSlim serial = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly CancellationToken lifetimeToken;
@@ -111,7 +111,7 @@ public sealed class DesktopPcmOutput : IPcmOutput
     private static void Validate(int count, int rate)
     {
         if (rate is < 8000 or > 192000 || count < 1 || count > rate * MaxSeconds)
-            throw new ArgumentOutOfRangeException(nameof(count), "PCMは8–192kHz、1サンプル以上60秒以下のモノラル音声に限ります。");
+            throw new ArgumentOutOfRangeException(nameof(count), "PCMは8–192kHz、1サンプル以上120秒以下のモノラル音声に限ります。");
     }
 
     private void StartWorker()
@@ -385,4 +385,3 @@ public sealed class DesktopPcmOutput : IPcmOutput
     [DllImport(AudioToolbox)] private static extern int AudioQueueGetProperty(nint queue, uint property, out uint value, ref uint size);
     [DllImport(AudioToolbox)] private static extern int AudioQueueDispose(nint queue, [MarshalAs(UnmanagedType.I1)] bool immediate);
 }
-

@@ -6,6 +6,16 @@ public interface ISpeechVolumeControl { PlaybackVolume Volume { get; set; } }
 public sealed class PlaybackVolume
 {
     private int percent = 100;
+    private int speedPercent = 100;
+    public int SpeedPercent
+    {
+        get => Volatile.Read(ref speedPercent);
+        set
+        {
+            if (value is < 50 or > 200) throw new ArgumentOutOfRangeException(nameof(value));
+            Volatile.Write(ref speedPercent, value);
+        }
+    }
 
     public int Percent
     {
@@ -65,15 +75,16 @@ public sealed class VolumePcmOutput : IPcmOutput
     }
 
     public Task PlayAsync(ReadOnlyMemory<short> samples, int sampleRate, CancellationToken cancellationToken)
-        => PlayAsync(samples, sampleRate, volume.Percent, cancellationToken);
+        => PlayAsync(samples, sampleRate, volume.Percent, volume.SpeedPercent, cancellationToken);
 
     internal Func<ReadOnlyMemory<short>, int, CancellationToken, Task> SnapshotPlayback()
     {
         var percent = volume.Percent;
-        return (samples, rate, ct) => PlayAsync(samples, rate, percent, ct);
+        var speed = volume.SpeedPercent;
+        return (samples, rate, ct) => PlayAsync(samples, rate, percent, speed, ct);
     }
 
-    private Task PlayAsync(ReadOnlyMemory<short> samples, int sampleRate, int percent, CancellationToken cancellationToken)
+    private Task PlayAsync(ReadOnlyMemory<short> samples, int sampleRate, int percent, int speed, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
@@ -81,7 +92,7 @@ public sealed class VolumePcmOutput : IPcmOutput
             throw new ArgumentOutOfRangeException(nameof(samples));
         var adjusted = PlaybackVolume.Apply(samples, percent, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return adjusted.IsMuted ? Task.CompletedTask : output.PlayAsync(adjusted.Samples, sampleRate, cancellationToken);
+        return adjusted.IsMuted ? Task.CompletedTask : output.PlayAsync(PlaybackSpeed.Apply(adjusted.Samples, sampleRate, speed, cancellationToken), sampleRate, cancellationToken);
     }
 
     public ValueTask DisposeAsync()
@@ -90,5 +101,3 @@ public sealed class VolumePcmOutput : IPcmOutput
         return ValueTask.CompletedTask;
     }
 }
-
-

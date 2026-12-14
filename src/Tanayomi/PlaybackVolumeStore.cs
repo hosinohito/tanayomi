@@ -17,6 +17,11 @@ public sealed class PlaybackVolumeStore
         path = Path.Combine(Path.GetFullPath(dataDirectory), "settings", "playback-volume.txt");
     }
 
+    internal PlaybackVolumeStore SpeedStore() => new(this);
+
+    private PlaybackVolumeStore(PlaybackVolumeStore volume) =>
+        path = Path.Combine(Path.GetDirectoryName(volume.path)!, "playback-speed.txt");
+
     public async Task<int> LoadAsync(CancellationToken ct = default)
     {
         await gate.WaitAsync(ct).ConfigureAwait(false);

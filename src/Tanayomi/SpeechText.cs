@@ -173,7 +173,7 @@ public sealed class SpeechText(SpeechTextSettings? settings = null)
             var custom = identified && snapshot.TryName(identity, out reading);
             var name = custom ? reading : author;
             name = NormalizeText(name ?? "");
-            if (!custom && snapshot.RomajiNames) name = RomajiReading.Convert(name);
+            if (!custom && snapshot.RomajiNames) name = RomajiReading.ConvertName(name);
             if (name.Length != 0)
             {
                 if (snapshot.NameAfterBody)

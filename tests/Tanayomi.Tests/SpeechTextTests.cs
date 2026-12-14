@@ -46,6 +46,9 @@ public static class SpeechTextTests
             "custom author readings take priority over romaji conversion");
         check(new SpeechText(new(NameReadingMode.EveryMessage, romajiNames: true)).Prepare("Twitch", "1", "hoshinohito", "konnichiha").Text == "ほしのひと、konnichiha",
             "name romaji can be enabled independently of the body");
+        check(new SpeechText(new(NameReadingMode.EveryMessage, romajiNames: true, romajiBody: true))
+            .Prepare("Twitch", "1", "TANAKA_42", "TANAKA_42").Text == "たなか_42、TANAKA_42",
+            "name romaji converts decorated uppercase names while body identifier preservation remains unchanged");
         check(new SpeechText(new(NameReadingMode.EveryMessage, romajiBody: true)).Prepare("Twitch", "1", "hoshinohito", "konnichiha").Text == "hoshinohito、こんにちは",
             "body romaji can be enabled independently of author names");
         check(new SpeechText(new(NameReadingMode.Off, romajiBody: true)).Prepare("Twitch", "1", "speaker", "ra　").Text == "ら",

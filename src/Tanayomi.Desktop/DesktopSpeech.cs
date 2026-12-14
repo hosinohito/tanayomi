@@ -46,19 +46,21 @@ public sealed class DesktopSpeech : ISpeechOutput, ISpeechVolumeControl
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
         if (text is null || text.Length > 2048) throw new ArgumentException("標準音声の入力が長すぎます。", nameof(text));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetimeToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        timeout.CancelAfter(TimeSpan.FromSeconds(125));
         var token = timeout.Token;
         var entered = false;
         try
         {
             await serial.WaitAsync(token).ConfigureAwait(false); entered = true;
             token.ThrowIfCancellationRequested();
-            var selectedVolume = Volume.Percent;
+            var controls = Volume;
+            var selectedVolume = controls.Percent;
+            var selectedSpeed = controls.SpeedPercent;
             if (selectedVolume == 0) return;
             if (workerStopping || worker is null || worker.HasExited) await StartWorkerAsync(token).ConfigureAwait(false);
             var active = worker!;
             using var registration = token.Register(() => RequestStop(active));
-            var request = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { text, volume = selectedVolume }) + "\n");
+            var request = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { text, volume = selectedVolume, speed = selectedSpeed }) + "\n");
             await active.Input.WriteAsync(request, token).ConfigureAwait(false);
             await active.Input.FlushAsync(token).ConfigureAwait(false);
             var result = await ReadReplyAsync(active.Output, token).ConfigureAwait(false);
@@ -187,7 +189,7 @@ public sealed class DesktopSpeech : ISpeechOutput, ISpeechVolumeControl
             {
                 var request = ParseRequest(line);
                 if (request.Volume == 0) { Console.WriteLine("ok"); continue; }
-                if (OperatingSystem.IsWindows()) SpeakWindows(request.Text, request.Volume);
+                if (OperatingSystem.IsWindows()) SpeakWindows(request.Text, request.Volume, ParseSpeed(line));
                 else throw new PlatformNotSupportedException();
                 Console.WriteLine("ok");
             }
@@ -235,7 +237,7 @@ public sealed class DesktopSpeech : ISpeechOutput, ISpeechVolumeControl
     }
 
     [SupportedOSPlatform("windows")]
-    private static void SpeakWindows(string text, int volume)
+    private static void SpeakWindows(string text, int volume, int speed)
     {
         var type = Type.GetTypeFromProgID("SAPI.SpVoice") ?? throw new PlatformNotSupportedException();
         var instance = Activator.CreateInstance(type) ?? throw new IOException("Speech unavailable.");
@@ -246,7 +248,7 @@ public sealed class DesktopSpeech : ISpeechOutput, ISpeechVolumeControl
             dynamic voices = voice.GetVoices("Language=411", "");
             try { if (voices.Count > 0) voice.Voice = voices.Item(0); }
             finally { Marshal.FinalReleaseComObject(voices); }
-            if (volume <= 100) SpeakWindowsText(instance, text, volume);
+            if (volume <= 100 && speed == 100) SpeakWindowsText(instance, text, volume);
             else
             {
                 var streamType = Type.GetTypeFromProgID("SAPI.SpMemoryStream") ?? throw new PlatformNotSupportedException();
@@ -254,7 +256,7 @@ public sealed class DesktopSpeech : ISpeechOutput, ISpeechVolumeControl
                 try
                 {
                     var pcm = SynthesizeWindowsPcm(instance, stream, text);
-                    var wave = CreateBoostedWindowsWave(pcm, volume);
+                    var wave = CreateWindowsWave(pcm, volume, speed);
                     // Synchronous memory playback remains inside the killable speech worker.
                     if (!PlaySound(wave, 0, 0x0004 | 0x0002)) throw new IOException("Windows audio output failed.");
                 }
@@ -297,15 +299,21 @@ public sealed class DesktopSpeech : ISpeechOutput, ISpeechVolumeControl
     internal static byte[] CreateBoostedWindowsWave(byte[] pcm, int volume)
     {
         if (volume is <= 100 or > 400) throw new ArgumentOutOfRangeException(nameof(volume));
+        return CreateWindowsWave(pcm, volume, 100);
+    }
+
+    internal static byte[] CreateWindowsWave(byte[] pcm, int volume, int speed)
+    {
+        if (volume is < 1 or > 400) throw new ArgumentOutOfRangeException(nameof(volume));
         if (pcm.Length < 2 || (pcm.Length & 1) != 0 || pcm.Length > 22050 * 60 * 2)
             throw new InvalidDataException("Windows speech PCM bounds.");
         var samples = new short[pcm.Length / 2];
         for (var i = 0; i < samples.Length; i++) samples[i] = BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i * 2));
-        var adjusted = new PlaybackVolume { Percent = volume }.Apply(samples).Samples;
-        var bytes = new byte[pcm.Length];
+        var adjusted = PlaybackSpeed.Apply(new PlaybackVolume { Percent = volume }.Apply(samples).Samples, 22050, speed);
+        var bytes = new byte[adjusted.Length * 2];
         for (var i = 0; i < adjusted.Length; i++) BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2), adjusted.Span[i]);
         using var input = new MemoryStream(bytes, writable: false);
-        return DesktopPcmOutput.ReadWindowsWave(input, samples.Length, 22050);
+        return DesktopPcmOutput.ReadWindowsWave(input, adjusted.Length, 22050);
     }
 
     [DllImport("winmm.dll", EntryPoint = "PlaySoundW", SetLastError = true)]
@@ -317,10 +325,20 @@ public sealed class DesktopSpeech : ISpeechOutput, ISpeechVolumeControl
         if (line.Length > 16 * 1024) throw new InvalidDataException();
         using var document = JsonDocument.Parse(line);
         var root = document.RootElement;
+        _ = ParseSpeed(line);
         var text = root.ValueKind == JsonValueKind.String ? root.GetString() : root.GetProperty("text").GetString();
         var volume = root.ValueKind == JsonValueKind.String ? 100 : root.GetProperty("volume").GetInt32();
         if (text is null || text.Length > 2048 || volume is < 0 or > 400) throw new InvalidDataException();
         return (text, volume);
+    }
+
+    internal static int ParseSpeed(string line)
+    {
+        using var document = JsonDocument.Parse(line);
+        var root = document.RootElement;
+        var speed = root.ValueKind == JsonValueKind.String || !root.TryGetProperty("speed", out var value) ? 100 : value.GetInt32();
+        if (speed is < 50 or > 200) throw new InvalidDataException();
+        return speed;
     }
 
     internal static async Task<string?> ReadRequestLineAsync(TextReader reader)
@@ -412,5 +430,3 @@ internal interface IDesktopSpeechWorker : IDisposable
     void Kill();
     Task WaitForExitAsync(CancellationToken ct);
 }
-
-

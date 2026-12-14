@@ -136,6 +136,19 @@ internal static class DesktopSpeechTests
             expected.Select((value, i) => value == BinaryPrimitives.ReadInt16LittleEndian(wave.AsSpan(44 + i * 2))).All(value => value) &&
             values.Select((value, i) => value == BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i * 2))).All(value => value),
             "Windows standard speech 400 percent amplifies with saturation into an in-memory WAV while protecting synthesis PCM");
+        foreach (var speed in new[] { 50, 200 })
+        {
+            var timedWave = DesktopSpeech.CreateWindowsWave(pcm, 50, speed);
+            check(timedWave.Length == 44 + ((values.Length * 100 + speed / 2) / speed) * 2 &&
+                BinaryPrimitives.ReadInt32LittleEndian(timedWave.AsSpan(24)) == 22050,
+                "Windows standard speech changes PCM duration without changing WAV sample rate at attenuated volume");
+        }
+        check(DesktopSpeech.ParseSpeed("{\"text\":\"speed\",\"volume\":100,\"speed\":50}") == 50 &&
+            DesktopSpeech.ParseSpeed("{\"text\":\"legacy\",\"volume\":100}") == 100,
+            "standard speech IPC snapshots speed and defaults legacy requests to normal speed");
+        foreach (var invalid in new[] { 49, 201 })
+            check(await Failure(() => Task.Run(() => DesktopSpeech.ParseRequest($"{{\"text\":\"x\",\"volume\":100,\"speed\":{invalid}}}"))) is InvalidDataException,
+                "standard speech IPC rejects invalid speed before synthesis");
         foreach (var data in new[] { Array.Empty<byte>(), new byte[3], new byte[22050 * 60 * 2 + 2] })
         {
             stream.Data = data;

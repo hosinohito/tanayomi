@@ -2110,3 +2110,21 @@
 - R56：参照補完撤去後のソースで、既存のネイティブ資産からWindows x64フル機能版を再ビルド。WORLD／Open JTalkの構成を検査し、共通2881件、WORLD・Open JTalk・OpenVoiceのネイティブ試験に合格。
 - 完成exeでOpen JTalk、全95 VOICEVOXスタイル、Supertonic、Aivis/JVNV、OpenVoice 5件とUTAU波形方式を検証。参照表は含まない。GitHub反映対象はソース・試験・文書。
 <!-- WORK_LOG_ENTRY_END -->
+<!-- WORK_LOG_ENTRY -->
+## 20261129-01 — 2026-11-29 06:13:29 +09:00
+
+- 最新版pull/build依頼。cleanなmainを3957ecbから58460d3へfast-forward取得。上流の11/28記録は別PCの成果物であり、当PCの保持済み11/27 appから検査済み音声/native資産を参照して新規出力へ構築した。ソース・lock変更なし。
+- NuGetを固定source/locked-modeで復元。最初の取得タイムアウトは再試行で成功。単発helperのrestoreにRIDを付けたためNU1004、source未指定でNU1100となり、標準dev.ps1と同じ複数RIDロック維持/source/SelfContained指定へ訂正。共通試験を重複実行せず続行。
+- OpenVoiceの保持DLL/metadataから元のmanifest SHA4E65C2BB2A23543C201894FAA80B2E1F3895DB16A218F9B2D62E0CB2B289D62Bと完全一致する一時入力を整形。Skiaは製品内manifest90C59DA4F0FBFAE0CB8C0743D05A4D9CAA76F2F7281614A724C8EAA57DCA2617を照合。Supertonicのbuild専用manifest不足をfull gateが拒否したため、ソース固定SHA/サイズで保持資産を照合した後、一時manifestを生成。検査を無効化せず全機能publish成功。
+- 検証：共通2881、完成exe Open JTalk79+plan6、VOICEVOX/Supertonic/Aivis/JVNV129、OpenVoice5文退避0、UTAU波形4方式×5件成功。公開固定文PCMの検査のみ、再生・実サービス投稿なし。native自体の再buildは今回不要で実施していない。
+- 出力.local/build/publish/20261129-060759-58460d3/Tanayomi.Desktop.exe。Desktop DLL SHA16038D289502839E9A02A7CC42E1F3076EF62F619F49BBEE7524D26D8CB8121A、core SHA03B4F6518523EBA4F83ECB35CA78DF8E5323BECBED4A421A6D8E6D9EC0786FF9。runtime版に対応するNuGet許諾を配置。
+- 完了。旧app/dataは不変。入力整形領域はfinally清掃、単発build-latest.ps1削除、新exeの試験data/tmpは空。今回依頼はpullとbuildなので、機能変更・新規公開配布は行わない。
+<!-- WORK_LOG_ENTRY_END -->
+
+<!-- WORK_LOG_ENTRY -->
+## 20261214-01 — 2026-12-14 15:47:37 +09:00
+
+- R57。名前だけ大文字や数字・下線・日本語と混在するローマ字を変換。登録読み優先と本文設定は維持。具体的な報告名は未提示。
+- Windowsの音量欄に速度50〜200%を追加。共通PCMと標準音声にWSOLAを適用し、速度は独立保存。既定100%は変換しない。
+- Release共通2902件成功。速度別の波形長・音程・取消・設定再読込と名前変換を確認。11/29版の検証済み資産を使って新規フル機能版 .local/build/publish/20261214-1546-speed を生成。完成exeのOpenVoice固定文試験成功。実聴や実チャットは未実施。旧版/data保持、一時入力とhelper清掃済み。mainへの反映対象は前回の未反映記録と今回のソース・試験・文書。
+<!-- WORK_LOG_ENTRY_END -->

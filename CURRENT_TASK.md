@@ -1,15 +1,11 @@
 # 現在の作業
 
-更新日：2026-11-28（日本時間）。引き継ぎID：20261128-24。
+更新日：2026-12-14（日本時間）。引き継ぎID：20261214-01。
 依頼一覧はPROJECT_STATUS.md、仕様はSPEC.md。
 
-## 目的・範囲
+## 目的・次操作
 
-R56：参照補完を撤去した最新のソースでWindows x64フル機能版をビルドし、製品試験後にソース・試験・文書をGitHub mainへ反映する。
-
-## 到達点・次操作
-
-Windows x64フル機能版は `.local/build/app/Tanayomi.Desktop.exe`。既存の監査済み入力から構成し、共通回帰2881件、ネイティブ試験、完成exeの合成試験に合格。参照補完は入っていない。再構築手順はREADME、当PCの入力指定はGit管理外の `.local/build/full-windows-inputs.json`。
+名前のローマ字変換範囲を拡大し、Windowsの速度調整を実装。共通2902件と完成exeのOpenVoice合成成功。最新は .local/build/publish/20261214-1546-speed/Tanayomi.Desktop.exe。旧版/dataは保持、設定は未移行。実際の対象名は未提示、実聴未確認。今回の変更はmainへ反映する。
 
 ## 有効な保留
 

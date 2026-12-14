@@ -2,8 +2,38 @@ using Tanayomi;
 
 internal static class PlaybackVolumeTests
 {
+    private static void CheckSpeed(Action<bool, string> check)
+    {
+        const int rate = 16000;
+        var signal = Enumerable.Range(0, rate).Select(i => (short)(12000 * Math.Sin(2 * Math.PI * 200 * i / rate))).ToArray();
+        var original = signal.ToArray();
+        check(PlaybackSpeed.Apply(signal, rate, 100).Equals((ReadOnlyMemory<short>)signal), "100 percent speed preserves exact PCM memory");
+        foreach (var speed in new[] { 50, 75, 125, 150, 200 })
+        {
+            var changed = PlaybackSpeed.Apply(signal, rate, speed).ToArray();
+            var start = rate / 10;
+            var stop = changed.Length - rate / 10;
+            var crossings = 0;
+            for (var i = start + 1; i < stop; i++) if (changed[i - 1] <= 0 && changed[i] > 0) crossings++;
+            var frequency = (double)crossings * rate / (stop - start);
+            check(changed.Length == (rate * 100 + speed / 2) / speed && Math.Abs(frequency - 200) < 5 && signal.SequenceEqual(original),
+                $"{speed} percent WSOLA changes duration while preserving 200 Hz pitch and original synthesis PCM");
+        }
+        foreach (var invalid in new[] { 49, 201 })
+        {
+            var rejected = false;
+            try { new PlaybackVolume().SpeedPercent = invalid; } catch (ArgumentOutOfRangeException) { rejected = true; }
+            check(rejected, "out of range playback speed is rejected");
+        }
+        using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+        var stopped = false;
+        try { PlaybackSpeed.Apply(signal, rate, 50, cancelled.Token); } catch (OperationCanceledException) { stopped = true; }
+        check(stopped, "speed conversion honors stop before processing");
+        check(PlaybackSpeed.Apply(new short[rate], rate, 50).Span.ToArray().All(x => x == 0), "WSOLA keeps silence silent");
+    }
     public static async Task RunAsync(Action<bool, string> check)
     {
+        CheckSpeed(check);
         CheckAllAttenuationValues(check);        foreach (var gain in new[] { 101, 200, 400 })
         {
             var pcm = Enumerable.Range(short.MinValue, 65536).Select(x => (short)x).ToArray();
@@ -45,6 +75,17 @@ internal static class PlaybackVolumeTests
         volume.Percent = 100;
         await adapter.PlayAsync(source, 22050, default);
         check(output.Calls == 2 && output.Samples.Equals(source), "100 percent adapter preserves exact PCM memory");
+        var speedOutput = new RecordingOutput();
+        var speedAdapter = new VolumePcmOutput(speedOutput, volume);
+        var tone = new short[16000];
+        volume.SpeedPercent = 50;
+        var capturedPlayback = speedAdapter.SnapshotPlayback();
+        volume.SpeedPercent = 200;
+        await capturedPlayback(tone, 16000, default);
+        check(speedOutput.Samples.Length == 32000 && speedOutput.Rate == 16000,
+            "utterance snapshot retains speed selected at its start and keeps PCM sample rate");
+        volume.SpeedPercent = 100;
+        await speedAdapter.DisposeAsync();
         volume.Percent = 0;
         var muted = volume.Apply(original);
         await adapter.PlayAsync(original, 44100, default);

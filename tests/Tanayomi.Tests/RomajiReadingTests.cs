@@ -5,6 +5,10 @@ public static class RomajiReadingTests
     public static Task RunAsync(Action<bool, string> check)
     {
         void Reads(string input, string expected, string reason) => check(RomajiReading.Convert(input) == expected, reason);
+        check(RomajiReading.ConvertName("TANAKA_42 42Ra 日本tanaka") == "たなか_42 42ら 日本たなか",
+            "name romaji converts uppercase and letter runs beside digits underscores and Japanese");
+        check(RomajiReading.ConvertName("hello_42 https://TANAKA.test/name") == "hello_42 https://TANAKA.test/name",
+            "name romaji preserves unparseable words and URL spans");
         Reads("konnichiha arigatou", "こんにちは ありがとう", "romaji converts complete common words");
         Reads("SHINJUKU Tokyo tanaka", "SHINJUKU ときょ たなか", "romaji preserves uppercase acronyms and accepts mixed case without inferring English");
         Reads("ra ri ru re ro shi chi tsu fu ji ai inu neko", "ら り る れ ろ し ち つ ふ じ あい いぬ ねこ", "romaji converts short lowercase syllables and words");
